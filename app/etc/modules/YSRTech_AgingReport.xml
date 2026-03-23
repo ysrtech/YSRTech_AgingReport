@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <YSRTech_AgingReport>
+            <active>true</active>
+            <codePool>local</codePool>
+        </YSRTech_AgingReport>
+    </modules>
+</config>

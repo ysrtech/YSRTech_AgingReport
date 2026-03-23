@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<config>
+    <modules>
+        <YSRTech_AgingReport>
+            <version>1.0.0</version>
+        </YSRTech_AgingReport>
+    </modules>
+
+    <admin>
+        <routers>
+            <adminhtml>
+                <args>
+                    <modules>
+                        <YSRTech_AgingReport before="Mage_Adminhtml">YSRTech_AgingReport_Adminhtml</YSRTech_AgingReport>
+                    </modules>
+                </args>
+            </adminhtml>
+        </routers>
+    </admin>
+
+    <adminhtml>
+        <layout>
+            <updates>
+                <ysrtech_agingreport>
+                    <file>ysrtech/agingreport.xml</file>
+                </ysrtech_agingreport>
+            </updates>
+        </layout>
+
+        <menu>
+            <sales>
+                <children>
+                    <agingreport translate="title" module="ysrtech_agingreport">
+                        <title>A/R Aging Report</title>
+                        <action>adminhtml/agingreport/index</action>
+                        <sort_order>110</sort_order>
+                    </agingreport>
+                </children>
+            </sales>
+        </menu>
+
+        <acl>
+            <resources>
+                <admin>
+                    <children>
+                        <sales>
+                            <children>
+                                <agingreport translate="title" module="ysrtech_agingreport">
+                                    <title>A/R Aging Report</title>
+                                    <sort_order>110</sort_order>
+                                </agingreport>
+                            </children>
+                        </sales>
+                    </children>
+                </admin>
+            </resources>
+        </acl>
+    </adminhtml>
+
+    <global>
+        <blocks>
+            <ysrtech_agingreport>
+                <class>YSRTech_AgingReport_Block</class>
+            </ysrtech_agingreport>
+        </blocks>
+
+        <helpers>
+            <ysrtech_agingreport>
+                <class>YSRTech_AgingReport_Helper</class>
+            </ysrtech_agingreport>
+        </helpers>
+    </global>
+</config>

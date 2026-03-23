@@ -1,0 +1,377 @@
+﻿<?php
+/**
+ * YSRTech AgingReport Template
+ *
+ * Columns: Customer | Total AR | Orders | 0-30 | 31-60 | 61-90 | 91-120 | 120+
+ * Sorted : Total AR descending
+ * Click a customer row to expand invoice-level detail.
+ *
+ * @var $this YSRTech_AgingReport_Block_Adminhtml_Report
+ */
+$agingData = $this->getAgingData();
+$buckets   = $agingData['buckets'];
+$customers = $agingData['customers'];
+// Customer + Total AR + INV Count + buckets
+$colCount  = 3 + count($buckets);
+?>
+
+<div class="content-header">
+    <h3 class="icon-head head-report"><?php echo $this->__('A/R Aging Report') ?></h3>
+</div>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Report Options  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div class="entry-edit">
+    <div class="entry-edit-head">
+        <h4 class="icon-head head-report"><?php echo $this->__('Report Options') ?></h4>
+    </div>
+
+    <div class="fieldset" style="padding: 15px;">
+        <table cellspacing="0" class="form-list" style="width: auto;">
+            <tbody>
+                <tr>
+                    <td class="label">
+                        <label for="snapshot_date"><?php echo $this->__('As of Date') ?></label>
+                    </td>
+                    <td class="value" style="padding-right: 15px;">
+                        <div style="position: relative; display: inline-block;">
+                            <input type="text"
+                                   id="snapshot_date"
+                                   name="snapshot_date"
+                                   value="<?php echo $this->escapeHtml($this->getSnapshotDate()) ?>"
+                                   class="input-text"
+                                   style="width: 120px;"
+                                   readonly />
+                            <img src="<?php echo $this->getSkinUrl('images/grid-cal.gif') ?>"
+                                 alt="<?php echo $this->__('Select Date') ?>"
+                                 id="snapshot_date_trig"
+                                 class="v-middle"
+                                 style="cursor: pointer; margin-left: 3px;" />
+                        </div>
+                    </td>
+                    <td class="scope-label">
+                        <button type="button" class="scalable" onclick="refreshAgingReport()">
+                            <span><span><?php echo $this->__('Generate Report') ?></span></span>
+                        </button>
+                    </td>
+                    <td style="padding-left: 20px; color: #666; font-style: italic;" id="report-status">
+                        <?php echo $this->__('Showing data as of %s', $this->escapeHtml($this->getSnapshotDate())) ?>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Aging Table  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div class="entry-edit">
+    <div class="entry-edit-head">
+        <h4 class="icon-head head-report"><?php echo $this->__('Accounts Receivable Aging') ?></h4>
+    </div>
+
+    <div class="fieldset" style="padding: 10px;" id="aging-report-container">
+        <div style="overflow-x: auto;">
+            <table cellspacing="0" class="data ar-aging-table" id="aging-table">
+                <thead>
+                    <tr class="headings">
+                        <th class="ar-col-customer"><?php echo $this->__('Customer') ?></th>
+                        <th class="a-right ar-col-total"><?php echo $this->__('Total AR') ?></th>
+                        <th class="a-right ar-col-count"><?php echo $this->__('Orders') ?></th>
+                        <?php foreach ($buckets as $bucket): ?>
+                            <th class="a-right ar-col-bucket"><?php echo $this->escapeHtml($bucket) ?> <?php echo $this->__('Days') ?></th>
+                        <?php endforeach; ?>
+                    </tr>
+                </thead>
+
+                <tbody id="aging-table-body">
+                <?php if (!empty($customers)): ?>
+                    <?php foreach ($customers as $idx => $customer): ?>
+
+                        <!-- Customer summary row -->
+                        <tr class="ar-customer-row"
+                            id="ar-customer-<?php echo $idx ?>"
+                            onclick="arToggle(<?php echo $idx ?>)"
+                            title="<?php echo $this->__('Click to view orders') ?>">
+                            <td class="ar-col-customer">
+                                <span class="ar-toggle-icon" id="ar-icon-<?php echo $idx ?>">&#9654;</span>
+                                <?php echo $this->escapeHtml($customer['name']) ?>
+                            </td>
+                            <td class="a-right ar-col-total ar-total">
+                                <?php echo $customer['total'] ?>
+                            </td>
+                            <td class="a-right ar-col-count">
+                                <?php echo (int)$customer['order_count'] ?>
+                            </td>
+                            <?php foreach ($buckets as $bucket): ?>
+                                <td class="a-right ar-col-bucket">
+                                    <?php if ($customer['bucket_totals'][$bucket . '_raw'] > 0): ?>
+                                        <?php echo $customer['bucket_totals'][$bucket] ?>
+                                    <?php else: ?>
+                                        <span class="ar-zero">$0.00</span>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endforeach; ?>
+                        </tr>
+
+                        <!-- Invoice detail rows â€” hidden until expanded -->
+                        <tr id="ar-detail-<?php echo $idx ?>" class="ar-detail-wrapper" style="display:none;">
+                            <td colspan="<?php echo $colCount ?>" class="ar-detail-cell">
+                                <table cellspacing="0" class="data ar-detail-table">
+                                    <thead>
+                                        <tr class="ar-detail-head">
+                                            <th><?php echo $this->__('Order #') ?></th>
+                                            <th><?php echo $this->__('Order Date') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Days Outstanding') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Aging Period') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Status') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Amount') ?></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($customer['invoices'] as $invoice): ?>
+                                            <tr>
+                                                <td><?php echo $this->escapeHtml($invoice['order_number']) ?></td>
+                                                <td style="white-space:nowrap;"><?php echo $this->escapeHtml($invoice['order_date']) ?></td>
+                                                <td class="a-right"><?php echo (int)$invoice['days_outstanding'] ?></td>
+                                                <td class="a-right"><?php echo $this->escapeHtml($invoice['aging_bucket']) ?></td>
+                                                <td class="a-right">
+                                                    <?php if ($invoice['payment_status'] === 'Partial'): ?>
+                                                        <span class="ar-status-partial"><?php echo $this->__('Partial') ?></span>
+                                                    <?php else: ?>
+                                                        <span class="ar-status-unpaid"><?php echo $this->__('Unpaid') ?></span>
+                                                    <?php endif; ?>
+                                                </td>
+                                                <td class="a-right"><?php echo $invoice['order_total'] ?></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr>
+
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <tr id="ar-no-results">
+                        <td colspan="<?php echo $colCount ?>" class="a-center ar-empty">
+                            <?php echo $this->__('No outstanding invoices found as of %s.', $this->escapeHtml($this->getSnapshotDate())) ?>
+                        </td>
+                    </tr>
+                <?php endif; ?>
+                </tbody>
+
+                <tfoot>
+                    <tr class="ar-grand-total-row">
+                        <td><strong><?php echo $this->__('Grand Total') ?></strong></td>
+                        <td class="a-right" id="ar-grand-total-overall">
+                            <strong><?php echo $agingData['grand_total'] ?></strong>
+                        </td>
+                        <td class="a-right" id="ar-grand-inv-count">
+                            <strong><?php echo array_sum(array_column($customers, 'order_count')) ?></strong>
+                        </td>
+                        <?php foreach ($buckets as $bucket): ?>
+                            <?php $cellId = 'ar-grand-' . str_replace(array('-','+'), array('_','plus'), $bucket) ?>
+                            <td class="a-right" id="<?php echo $cellId ?>">
+                                <?php if ($agingData['grand_totals'][$bucket . '_raw'] > 0): ?>
+                                    <strong><?php echo $agingData['grand_totals'][$bucket] ?></strong>
+                                <?php else: ?>
+                                    <span class="ar-zero">$0.00</span>
+                                <?php endif; ?>
+                            </td>
+                        <?php endforeach; ?>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  JavaScript  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<script type="text/javascript">
+//<![CDATA[
+
+    // â”€â”€ Date picker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    Calendar.setup({
+        inputField : 'snapshot_date',
+        ifFormat   : '%Y-%m-%d',
+        button     : 'snapshot_date_trig',
+        align      : 'Bl',
+        singleClick: true
+    });
+
+    // â”€â”€ Expand / collapse invoice detail â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    function arToggle(idx) {
+        var detail = $('ar-detail-' + idx);
+        var icon   = $('ar-icon-'   + idx);
+        if (!detail) return;
+        if (detail.style.display === 'none') {
+            detail.show();
+            if (icon) icon.update('&#9660;');
+        } else {
+            detail.hide();
+            if (icon) icon.update('&#9654;');
+        }
+    }
+
+    // â”€â”€ AJAX refresh â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    function refreshAgingReport() {
+        var snapshotDate = $('snapshot_date').value;
+        if (!snapshotDate) {
+            alert('<?php echo $this->__('Please select an as-of date.') ?>');
+            return;
+        }
+
+        $('report-status').update('<?php echo $this->__('Loading\u2026') ?>');
+
+        new Ajax.Request('<?php echo $this->getRefreshUrl() ?>', {
+            method: 'post',
+            parameters: { snapshot_date: snapshotDate, form_key: FORM_KEY },
+            onSuccess: function(transport) {
+                if (transport.responseText.isJSON()) {
+                    var data = transport.responseText.evalJSON();
+                    arRenderTable(data);
+                    $('report-status').update(
+                        '<?php echo $this->__('Showing data as of') ?> ' + data.snapshot_date
+                    );
+                } else {
+                    alert('<?php echo $this->__('Error loading report data. Please try again.') ?>');
+                    $('report-status').update('');
+                }
+            },
+            onFailure: function() {
+                alert('<?php echo $this->__('Error loading report data. Please try again.') ?>');
+                $('report-status').update('');
+            }
+        });
+    }
+
+    // â”€â”€ Render aging table from JSON response â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    function arRenderTable(data) {
+        var colCount      = 3 + data.buckets.length;
+        var html          = '';
+        var totalInvCount = 0;
+
+        if (!data.customers || data.customers.length === 0) {
+            html = '<tr id="ar-no-results"><td colspan="' + colCount
+                 + '" class="a-center ar-empty">'
+                 + '<?php echo $this->__('No outstanding invoices found for the selected date.') ?>'
+                 + '</td></tr>';
+        } else {
+            data.customers.forEach(function(customer, idx) {
+                totalInvCount += customer.order_count || 0;
+
+                // Summary row
+                html += '<tr class="ar-customer-row" id="ar-customer-' + idx + '"'
+                      + ' onclick="arToggle(' + idx + ')"'
+                      + ' title="<?php echo $this->__('Click to view orders') ?>">';
+                html += '<td class="ar-col-customer">'
+                      + '<span class="ar-toggle-icon" id="ar-icon-' + idx + '">&#9654;</span>'
+                      + customer.name.escapeHTML()
+                      + '</td>';
+                html += '<td class="a-right ar-col-total ar-total">' + customer.total + '</td>';
+                html += '<td class="a-right ar-col-count">' + (customer.order_count || 0) + '</td>';
+
+                data.buckets.forEach(function(bucket) {
+                    var raw = customer.bucket_totals[bucket + '_raw'] || 0;
+                    html += '<td class="a-right ar-col-bucket">';
+                    html += raw > 0 ? customer.bucket_totals[bucket] : '<span class="ar-zero">$0.00</span>';
+                    html += '</td>';
+                });
+                html += '</tr>';
+
+                // Detail row
+                html += '<tr id="ar-detail-' + idx + '" class="ar-detail-wrapper" style="display:none;">';
+                html += '<td colspan="' + colCount + '" class="ar-detail-cell">';
+                html += '<table cellspacing="0" class="data ar-detail-table">';
+                html += '<thead><tr class="ar-detail-head">';
+                html += '<th><?php echo $this->__('Order #') ?></th>'
+                      + '<th><?php echo $this->__('Order Date') ?></th>'
+                      + '<th class="a-right"><?php echo $this->__('Days Outstanding') ?></th>'
+                      + '<th class="a-right"><?php echo $this->__('Aging Period') ?></th>'
+                      + '<th class="a-right"><?php echo $this->__('Status') ?></th>'
+                      + '<th class="a-right"><?php echo $this->__('Amount') ?></th>';
+                html += '</tr></thead><tbody>';
+
+                (customer.invoices || []).forEach(function(inv) {
+                    var statusHtml = inv.payment_status === 'Partial'
+                        ? '<span class="ar-status-partial"><?php echo $this->__('Partial') ?></span>'
+                        : '<span class="ar-status-unpaid"><?php echo $this->__('Unpaid') ?></span>';
+                    html += '<tr>'
+                          + '<td>' + inv.order_number.escapeHTML() + '</td>'
+                          + '<td style="white-space:nowrap;">' + inv.order_date.escapeHTML() + '</td>'
+                          + '<td class="a-right">' + inv.days_outstanding + '</td>'
+                          + '<td class="a-right">' + inv.aging_bucket.escapeHTML() + '</td>'
+                          + '<td class="a-right">' + statusHtml + '</td>'
+                          + '<td class="a-right">' + inv.order_total + '</td>'
+                          + '</tr>';
+                });
+
+                html += '</tbody></table></td></tr>';
+            });
+        }
+
+        $('aging-table-body').update(html);
+
+        // Grand totals
+        if ($('ar-grand-total-overall')) {
+            $('ar-grand-total-overall').update('<strong>' + data.grand_total + '</strong>');
+        }
+        if ($('ar-grand-inv-count')) {
+            $('ar-grand-inv-count').update('<strong>' + totalInvCount + '</strong>');
+        }
+        data.buckets.forEach(function(bucket) {
+            var cellId = 'ar-grand-' + bucket.replace(/-/g, '_').replace(/\+/g, 'plus');
+            var cell   = $(cellId);
+            if (!cell) return;
+            var raw = data.grand_totals[bucket + '_raw'] || 0;
+            cell.update(raw > 0
+                ? '<strong>' + data.grand_totals[bucket] + '</strong>'
+                : '<span class="ar-zero">$0.00</span>');
+        });
+    }
+
+//]]>
+</script>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Styles  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<style type="text/css">
+    /* â”€â”€ Table layout â”€â”€ */
+    .ar-aging-table          { width: 100%; border-collapse: collapse; }
+    .ar-col-customer         { min-width: 200px; }
+    .ar-col-total            { min-width: 110px; white-space: nowrap; }
+    .ar-col-count            { min-width: 80px;  white-space: nowrap; }
+    .ar-col-bucket           { min-width: 100px; white-space: nowrap; }
+
+    /* â”€â”€ Customer summary rows â”€â”€ */
+    .ar-customer-row         { cursor: pointer; background: #f5f8fb; border-bottom: 1px solid #dde5ef; }
+    .ar-customer-row:hover   { background: #dce8f4 !important; }
+
+    /* â”€â”€ Toggle icon â”€â”€ */
+    .ar-toggle-icon          { font-size: 9px; margin-right: 6px; display: inline-block; width: 10px; color: #555; }
+
+    /* â”€â”€ Total AR column â”€â”€ */
+    .ar-total                { color: #003366; font-weight: bold; }
+
+    /* â”€â”€ Zero amounts â”€â”€ */
+    .ar-zero                 { color: #999; }
+
+    /* â”€â”€ Grand total footer â”€â”€ */
+    .ar-grand-total-row      { background: #e8eef8; border-top: 3px solid #003366; }
+    .ar-grand-total-row td   { padding: 8px 10px; font-size: 1.05em; color: #003366; }
+
+    /* â”€â”€ Invoice detail sub-table â”€â”€ */
+    .ar-detail-wrapper td    { padding: 0; border-top: none; }
+    .ar-detail-cell          { padding: 0 0 10px 30px !important; background: #fff; }
+    .ar-detail-table         { width: 96%; border: 1px solid #d0dce8; margin-top: 4px; }
+    .ar-detail-head th       { background: #eef2f8; font-weight: normal; padding: 6px 10px; }
+    .ar-detail-table td      { padding: 6px 10px; border-bottom: 1px solid #eee; }
+
+    /* â”€â”€ Status badges â”€â”€ */
+    .ar-status-unpaid        { color: #cc0000; font-weight: bold; }
+    .ar-status-partial       { color: #e68000; font-weight: bold; }
+
+    /* â”€â”€ Empty state â”€â”€ */
+    .ar-empty                { padding: 20px; color: #666; font-style: italic; }
+
+    /* â”€â”€ General cell padding â”€â”€ */
+    .ar-aging-table thead th,
+    .ar-aging-table tbody td { padding: 8px 10px; }
+</style>
