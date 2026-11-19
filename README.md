@@ -4,7 +4,7 @@ A custom Accounts Receivable aging report module for OpenMage/Magento 1 with ful
 
 ## What It Does
 
-Displays all open (unpaid/partial) orders bucketed into standard A/R aging periods as of any chosen "as-of" date. Only offline/net-terms orders are included — credit card orders (Authorize.Net) are automatically excluded.
+Displays all open (unpaid/partial) orders bucketed into standard A/R aging periods as of any chosen "as-of" date. Only offline/net-terms orders are included: orders paid at checkout (card, PayPal) are left out (System > Configuration > Sales > A/R Aging Report: payment methods to leave out and the order statuses that count as open). Amounts are never added across base currencies: with websites in several currencies, pick the currency on the report.
 
 The report is **order-based**, not invoice-based, so orders that were never formally invoiced in Magento are still captured.
 

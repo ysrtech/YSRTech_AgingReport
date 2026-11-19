@@ -2,7 +2,7 @@
 <config>
     <modules>
         <YSRTech_AgingReport>
-            <version>1.0.0</version>
+            <version>1.1.0</version>
         </YSRTech_AgingReport>
     </modules>
 
@@ -43,6 +43,17 @@
             <resources>
                 <admin>
                     <children>
+                        <system>
+                            <children>
+                                <config>
+                                    <children>
+                                        <ysrtech_agingreport translate="title" module="ysrtech_agingreport">
+                                            <title>A/R Aging Report</title>
+                                        </ysrtech_agingreport>
+                                    </children>
+                                </config>
+                            </children>
+                        </system>
                         <sales>
                             <children>
                                 <agingreport translate="title" module="ysrtech_agingreport">
@@ -70,4 +81,13 @@
             </ysrtech_agingreport>
         </helpers>
     </global>
+    <default>
+        <ysrtech_agingreport>
+            <general>
+                <!-- paid at checkout by card: never receivable -->
+                <excluded_methods>authorizenet,authorizenet_directpost,solapayments,solapayments_applepay,solapayments_googlepay,paypal_express,paypal_standard,free</excluded_methods>
+                <open_statuses>shipped_unpaid,complete_ship,processing,pending,pending_payment,payment_review,holded</open_statuses>
+            </general>
+        </ysrtech_agingreport>
+    </default>
 </config>

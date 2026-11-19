@@ -48,6 +48,16 @@ $colCount  = 3 + count($buckets);
                                  style="cursor: pointer; margin-left: 3px;" />
                         </div>
                     </td>
+                    <?php if (count($this->getCurrencyCodes()) > 1): ?>
+                    <td class="label"><label for="aging_currency"><?php echo $this->__('Currency') ?></label></td>
+                    <td class="value" style="padding-right: 15px;">
+                        <select id="aging_currency" class="select" style="width:90px">
+                            <?php foreach ($this->getCurrencyCodes() as $code): ?>
+                                <option value="<?php echo $this->escapeHtml($code) ?>"<?php if ($code === $this->getCurrencyCode()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($code) ?></option>
+                            <?php endforeach ?>
+                        </select>
+                    </td>
+                    <?php endif ?>
                     <td class="scope-label">
                         <button type="button" class="scalable" onclick="refreshAgingReport()">
                             <span><span><?php echo $this->__('Generate Report') ?></span></span>
@@ -223,7 +233,7 @@ $colCount  = 3 + count($buckets);
 
         new Ajax.Request('<?php echo $this->getRefreshUrl() ?>', {
             method: 'post',
-            parameters: { snapshot_date: snapshotDate, form_key: FORM_KEY },
+            parameters: { snapshot_date: snapshotDate, currency: ($('aging_currency') ? $('aging_currency').value : ''), form_key: FORM_KEY },
             onSuccess: function(transport) {
                 if (transport.responseText.isJSON()) {
                     var data = transport.responseText.evalJSON();

@@ -37,6 +37,7 @@ class YSRTech_AgingReport_Adminhtml_AgingreportController extends Mage_Adminhtml
         /** @var YSRTech_AgingReport_Block_Adminhtml_Report $block */
         $block = $this->getLayout()->createBlock('ysrtech_agingreport/adminhtml_report');
         $block->setSnapshotDate($snapshotDate);
+        $block->setCurrencyCode((string) $this->getRequest()->getParam('currency'));
 
         $data = $block->getAgingData();
 
@@ -47,7 +48,7 @@ class YSRTech_AgingReport_Adminhtml_AgingreportController extends Mage_Adminhtml
     /**
      * ACL permission check.
      */
-    protected function _isAllowed()
+    protected function _isAllowed(): bool
     {
         return Mage::getSingleton('admin/session')->isAllowed('sales/agingreport');
     }

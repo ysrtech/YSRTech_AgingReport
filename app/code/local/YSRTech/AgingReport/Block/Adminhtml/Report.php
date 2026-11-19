@@ -6,6 +6,8 @@
  *
  * Order inclusion guards:
  *   - CC/gateway orders excluded via payment_method != 'authorizenet'.
+ *   - Orders paid by card are left out (payment methods excluded in the settings), and only
+ *     orders in one base currency are added up (currency filter).
  *   - Historical order status at the snapshot date resolved via
  *     sales_flat_order_status_history (most recent record <= snapshot_date).
  *     Included: shipped_unpaid, complete_ship, processing, pending,
@@ -28,6 +30,9 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
     /** @var string|null */
     protected $_snapshotDate;
 
+    /** @var string|null base currency shown */
+    protected $_currencyCode;
+
     /** Ordered aging bucket labels used as array keys throughout the module. */
     protected static $_buckets = array('0-30', '31-60', '61-90', '91-120', '120+');
 
@@ -40,6 +45,50 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
     // -------------------------------------------------------------------------
     // Date helpers
     // -------------------------------------------------------------------------
+
+    /** Settings: System > Configuration > Sales > A/R Aging Report */
+    public function getExcludedMethods()
+    {
+        return $this->_list('ysrtech_agingreport/general/excluded_methods') ?: ['authorizenet'];
+    }
+
+    public function getOpenStatuses()
+    {
+        return $this->_list('ysrtech_agingreport/general/open_statuses')
+            ?: ['shipped_unpaid', 'complete_ship', 'processing', 'pending', 'pending_payment', 'payment_review', 'holded'];
+    }
+
+    protected function _list($path)
+    {
+        return array_values(array_filter(array_map('trim', explode(',', (string) Mage::getStoreConfig($path))), 'strlen'));
+    }
+
+    /** @return string[] base currencies of the websites (amounts are never added across them) */
+    public function getCurrencyCodes()
+    {
+        $codes = [];
+        foreach (Mage::app()->getWebsites() as $website) {
+            $codes[(string) $website->getBaseCurrencyCode()] = true;
+        }
+        ksort($codes);
+        return array_keys($codes);
+    }
+
+    public function setCurrencyCode($code)
+    {
+        $this->_currencyCode = in_array($code, $this->getCurrencyCodes(), true) ? $code : null;
+        return $this;
+    }
+
+    public function getCurrencyCode()
+    {
+        if (!$this->_currencyCode) {
+            $default = (string) Mage::app()->getStore(Mage_Core_Model_App::ADMIN_STORE_ID)->getBaseCurrencyCode();
+            $codes = $this->getCurrencyCodes();
+            $this->_currencyCode = in_array($default, $codes, true) ? $default : (string) reset($codes);
+        }
+        return $this->_currencyCode;
+    }
 
     public function getDefaultSnapshotDate()
     {
@@ -85,7 +134,7 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
      */
     protected function _formatCurrency($amount)
     {
-        return Mage::helper('core')->currency((float)$amount, true, false);
+        return Mage::getModel('directory/currency')->load($this->getCurrencyCode())->formatTxt((float) $amount);
     }
 
     /**
@@ -174,6 +223,9 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
          *   reflect the order's status as it was on that date — not today.
          * • Subquery sums credit memos per order to detect partial payments.
          */
+        $excludedMethods = implode(', ', array_map([$read, 'quote'], $this->getExcludedMethods()));
+        $openStatuses    = implode(', ', array_map([$read, 'quote'], $this->getOpenStatuses()));
+        $currencyQuoted  = $read->quote($this->getCurrencyCode());
         $sql = "
             SELECT
                 CASE
@@ -207,7 +259,8 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
                    AND soa.address_type = 'billing'
             INNER JOIN {$orderPayTable} sop
                    ON  sop.parent_id = so.entity_id
-            WHERE  sop.method != 'authorizenet'
+            WHERE  sop.method NOT IN ({$excludedMethods})
+              AND  so.base_currency_code = {$currencyQuoted}
               AND  DATE(so.created_at) <= {$snapshotQuoted}
               AND  (
                        SELECT sosh.status
@@ -216,15 +269,7 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
                          AND  sosh.created_at <= {$snapshotQuoted}
                        ORDER BY sosh.created_at DESC, sosh.entity_id DESC
                        LIMIT  1
-                   ) IN (
-                       'shipped_unpaid',
-                       'complete_ship',
-                       'processing',
-                       'pending',
-                       'pending_payment',
-                       'payment_review',
-                       'holded'
-                   )
+                   ) IN ({$openStatuses})
             ORDER BY customer_name ASC,
                      so.created_at  ASC
         ";

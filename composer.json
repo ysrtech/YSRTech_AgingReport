@@ -1,0 +1,14 @@
+{
+    "name": "ysrtech/aging-report",
+    "description": "OpenMage: accounts receivable aging report (0-30 ... 120+ days) of open net-terms orders as of any date.",
+    "type": "magento-module",
+    "license": "MIT",
+    "require": {
+        "magento-hackathon/magento-composer-installer": "*"
+    },
+    "extra": {
+        "map": [
+            ["app", "app"]
+        ]
+    }
+}
