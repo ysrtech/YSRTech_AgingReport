@@ -187,12 +187,22 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
     }
 
     /**
-     * One-line description of which orders the report shows, built from the
-     * settings (payment methods left out, open statuses).
+     * Short description of which orders the report shows (under the title).
      *
      * @return string  plain text (escape before output)
      */
     public function getReportDescription()
+    {
+        return $this->__('Orders not paid at checkout that were still open on the as-of date, less credit memos up to that date. Fully credited orders are hidden.');
+    }
+
+    /**
+     * The settings behind the description (tooltip): open statuses and the
+     * payment methods left out.
+     *
+     * @return string  plain text, one item per line (escape before output)
+     */
+    public function getReportDescriptionDetails()
     {
         $methods = [];
         foreach ($this->getExcludedMethods() as $code) {
@@ -204,11 +214,11 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
         foreach ($this->getOpenStatuses() as $code) {
             $statuses[] = isset($labels[$code]) ? $labels[$code] : $code;
         }
-        return $this->__(
-            'Orders not paid at checkout (%s left out) that had an open status on the as-of date (%s), less credit memos up to that date. Fully credited orders are hidden.',
-            implode(', ', $methods),
-            implode(', ', $statuses)
-        );
+        return implode("\n", [
+            $this->__('Open statuses: %s.', implode(', ', $statuses)),
+            $this->__('Payment methods left out: %s.', implode(', ', array_unique($methods))),
+            $this->__('Settings: System > Configuration > Sales > A/R Aging Report.'),
+        ]);
     }
 
     public function getDefaultSnapshotDate()

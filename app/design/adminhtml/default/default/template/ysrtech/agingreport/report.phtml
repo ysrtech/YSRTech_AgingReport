@@ -18,76 +18,67 @@ $colCount  = 3 + count($buckets);
 <div class="content-header">
     <h3 class="icon-head head-report"><?php echo $this->__('A/R Aging Report') ?></h3>
 </div>
-<p class="ar-report-desc"><?php echo $this->escapeHtml($this->getReportDescription()) ?></p>
+<p class="ar-report-desc">
+    <?php echo $this->escapeHtml($this->getReportDescription()) ?>
+    <span class="ar-report-desc-more" title="<?php echo $this->escapeHtml($this->getReportDescriptionDetails()) ?>"><?php echo $this->__('Details') ?></span>
+</p>
 
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Report Options  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!-- Report Options -->
 <div class="entry-edit">
     <div class="entry-edit-head">
         <h4 class="icon-head head-report"><?php echo $this->__('Report Options') ?></h4>
     </div>
 
-    <div class="fieldset" style="padding: 15px;">
-        <table cellspacing="0" class="form-list" style="width: auto;">
-            <tbody>
-                <tr>
-                    <td class="label">
-                        <label for="snapshot_date"><?php echo $this->__('As of Date') ?></label>
-                    </td>
-                    <td class="value" style="padding-right: 15px;">
-                        <div style="position: relative; display: inline-block;">
-                            <input type="text"
-                                   id="snapshot_date"
-                                   name="snapshot_date"
-                                   value="<?php echo $this->escapeHtml($this->getSnapshotDate()) ?>"
-                                   class="input-text"
-                                   style="width: 120px;"
-                                   readonly />
-                            <img src="<?php echo $this->getSkinUrl('images/grid-cal.gif') ?>"
-                                 alt="<?php echo $this->__('Select Date') ?>"
-                                 id="snapshot_date_trig"
-                                 class="v-middle"
-                                 style="cursor: pointer; margin-left: 3px;" />
-                        </div>
-                    </td>
-                    <td class="label"><label for="website_id"><?php echo $this->__('Website') ?></label></td>
-                    <td class="value" style="padding-right: 15px;">
-                        <select id="website_id" class="select" onchange="arSyncCurrency()">
-                            <option value="0"><?php echo $this->__('All Websites') ?></option>
-                            <?php foreach ($this->getWebsites() as $websiteId => $website): ?>
-                                <option value="<?php echo (int) $websiteId ?>" data-currency="<?php echo $this->escapeHtml($website['currency']) ?>"<?php if ((int) $websiteId === $this->getWebsiteId()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($website['name']) ?></option>
-                            <?php endforeach ?>
-                        </select>
-                    </td>
-                    <td class="label"><label for="customer_group_id"><?php echo $this->__('Customer Group') ?></label></td>
-                    <td class="value" style="padding-right: 15px;">
-                        <select id="customer_group_id" class="select">
-                            <option value=""><?php echo $this->__('All Customer Groups') ?></option>
-                            <?php foreach ($this->getCustomerGroups() as $groupId => $groupName): ?>
-                                <option value="<?php echo (int) $groupId ?>"<?php if ((int) $groupId === $this->getCustomerGroupId()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($groupName) ?></option>
-                            <?php endforeach ?>
-                        </select>
-                    </td>
-                    <?php if (count($this->getCurrencyCodes()) > 1): ?>
-                    <td class="label"><label for="aging_currency"><?php echo $this->__('Currency') ?></label></td>
-                    <td class="value" style="padding-right: 15px;">
-                        <select id="aging_currency" class="select" style="width:90px">
-                            <?php foreach ($this->getCurrencyCodes() as $code): ?>
-                                <option value="<?php echo $this->escapeHtml($code) ?>"<?php if ($code === $this->getCurrencyCode()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($code) ?></option>
-                            <?php endforeach ?>
-                        </select>
-                    </td>
-                    <?php endif ?>
-                    <td class="scope-label">
-                        <button type="button" class="scalable" onclick="refreshAgingReport()">
-                            <span><span><?php echo $this->__('Generate Report') ?></span></span>
-                        </button>
-                    </td>
-                    <td style="padding-left: 20px; color: #666; font-style: italic;" id="report-status">
-                        <?php echo $this->__('Showing data as of %s', $this->escapeHtml($this->getSnapshotDate())) ?>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+    <div class="fieldset ar-options">
+        <div class="ar-options-row">
+            <div class="ar-field">
+                <label for="snapshot_date"><?php echo $this->__('As of Date') ?></label>
+                <div class="ar-date">
+                    <input type="text" id="snapshot_date" name="snapshot_date"
+                           value="<?php echo $this->escapeHtml($this->getSnapshotDate()) ?>"
+                           class="input-text" readonly />
+                    <img src="<?php echo $this->getSkinUrl('images/grid-cal.gif') ?>"
+                         alt="<?php echo $this->__('Select Date') ?>"
+                         id="snapshot_date_trig" class="v-middle" />
+                </div>
+            </div>
+            <div class="ar-field">
+                <label for="website_id"><?php echo $this->__('Website') ?></label>
+                <select id="website_id" class="select" onchange="arSyncCurrency()">
+                    <option value="0"><?php echo $this->__('All Websites') ?></option>
+                    <?php foreach ($this->getWebsites() as $websiteId => $website): ?>
+                        <option value="<?php echo (int) $websiteId ?>" data-currency="<?php echo $this->escapeHtml($website['currency']) ?>"<?php if ((int) $websiteId === $this->getWebsiteId()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($website['name']) ?></option>
+                    <?php endforeach ?>
+                </select>
+            </div>
+            <div class="ar-field">
+                <label for="customer_group_id"><?php echo $this->__('Customer Group') ?></label>
+                <select id="customer_group_id" class="select">
+                    <option value=""><?php echo $this->__('All Customer Groups') ?></option>
+                    <?php foreach ($this->getCustomerGroups() as $groupId => $groupName): ?>
+                        <option value="<?php echo (int) $groupId ?>"<?php if ((int) $groupId === $this->getCustomerGroupId()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($groupName) ?></option>
+                    <?php endforeach ?>
+                </select>
+            </div>
+            <?php if (count($this->getCurrencyCodes()) > 1): ?>
+            <div class="ar-field">
+                <label for="aging_currency"><?php echo $this->__('Currency') ?></label>
+                <select id="aging_currency" class="select ar-select-small">
+                    <?php foreach ($this->getCurrencyCodes() as $code): ?>
+                        <option value="<?php echo $this->escapeHtml($code) ?>"<?php if ($code === $this->getCurrencyCode()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($code) ?></option>
+                    <?php endforeach ?>
+                </select>
+            </div>
+            <?php endif ?>
+            <div class="ar-field">
+                <button type="button" class="scalable" onclick="refreshAgingReport()">
+                    <span><span><?php echo $this->__('Generate Report') ?></span></span>
+                </button>
+            </div>
+        </div>
+        <div id="report-status" class="ar-report-status">
+            <?php echo $this->__('Showing data as of %s', $this->escapeHtml($this->getSnapshotDate())) ?>
+        </div>
     </div>
 </div>
 
@@ -411,7 +402,20 @@ $colCount  = 3 + count($buckets);
 
 <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Styles  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <style type="text/css">
-    .ar-report-desc          { margin: -10px 0 15px; color: #666; font-style: italic; }
+    .ar-report-desc          { clear: both; margin: 0 0 15px; color: #666; font-style: italic; }
+    .ar-report-desc-more     { margin-left: 4px; color: #1e7ec8; border-bottom: 1px dotted; cursor: help; font-style: normal; }
+
+    /* Report options: one row of label-over-field controls; wraps on narrow screens */
+    .ar-options              { padding: 15px !important; }
+    .ar-options-row          { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; }
+    .ar-field                { display: flex; flex-direction: column; gap: 4px; }
+    .ar-field label          { font-weight: bold; white-space: nowrap; }
+    .ar-field select.select  { width: 200px !important; max-width: 100%; }
+    .ar-field select.ar-select-small { width: 90px !important; }
+    .ar-date                 { display: flex; align-items: center; gap: 6px; }
+    .ar-date input.input-text { width: 110px !important; }
+    .ar-date img             { cursor: pointer; }
+    .ar-report-status        { margin-top: 12px; color: #666; font-style: italic; }
 
     /* â”€â”€ Table layout â”€â”€ */
     .ar-aging-table          { width: 100%; border-collapse: collapse; }
