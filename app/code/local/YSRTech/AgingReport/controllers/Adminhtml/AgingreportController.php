@@ -23,6 +23,9 @@ class YSRTech_AgingReport_Adminhtml_AgingreportController extends Mage_Adminhtml
      *
      * POST params:
      *   snapshot_date  YYYY-MM-DD  (required)
+     *   currency       string      (optional; ignored when a website is chosen)
+     *   website_id     int         (optional, 0 = all websites)
+     *   customer_group_id int      (optional, '' = all groups)
      *   form_key       string      (CSRF token, validated by Mage_Core)
      */
     public function refreshAction()
@@ -37,6 +40,8 @@ class YSRTech_AgingReport_Adminhtml_AgingreportController extends Mage_Adminhtml
         /** @var YSRTech_AgingReport_Block_Adminhtml_Report $block */
         $block = $this->getLayout()->createBlock('ysrtech_agingreport/adminhtml_report');
         $block->setSnapshotDate($snapshotDate);
+        $block->setWebsiteId((int) $this->getRequest()->getParam('website_id', 0));
+        $block->setCustomerGroupId((string) $this->getRequest()->getParam('customer_group_id', ''));
         $block->setCurrencyCode((string) $this->getRequest()->getParam('currency'));
 
         $data = $block->getAgingData();

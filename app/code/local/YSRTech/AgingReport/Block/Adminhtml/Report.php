@@ -21,6 +21,14 @@
  * parent order against the order grand_total:
  *   - credited == 0          → Unpaid
  *   - 0 < credited < total   → Partial
+ * The outstanding balance (grand_total − credited) is what feeds every
+ * customer/bucket/grand total. Only credit memos created on or before the
+ * snapshot date are counted, so a backdated report reflects the balance as it
+ * stood on that date.
+ *
+ * Optional filters: website (via the order's store_id; the currency follows
+ * the website's base currency) and customer group (the order's
+ * customer_group_id).
  *
  * @category   YSRTech
  * @package    YSRTech_AgingReport
@@ -32,6 +40,12 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
 
     /** @var string|null base currency shown */
     protected $_currencyCode;
+
+    /** @var int|null  0 = all websites */
+    protected $_websiteId;
+
+    /** @var int|null|false  null = all groups; false = not yet resolved */
+    protected $_customerGroupId = false;
 
     /** Ordered aging bucket labels used as array keys throughout the module. */
     protected static $_buckets = array('0-30', '31-60', '61-90', '91-120', '120+');
@@ -82,12 +96,119 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
 
     public function getCurrencyCode()
     {
+        // A selected website always reports in its own base currency.
+        if ($websiteId = $this->getWebsiteId()) {
+            return (string) Mage::app()->getWebsite($websiteId)->getBaseCurrencyCode();
+        }
         if (!$this->_currencyCode) {
             $default = (string) Mage::app()->getStore(Mage_Core_Model_App::ADMIN_STORE_ID)->getBaseCurrencyCode();
             $codes = $this->getCurrencyCodes();
             $this->_currencyCode = in_array($default, $codes, true) ? $default : (string) reset($codes);
         }
         return $this->_currencyCode;
+    }
+
+    // -------------------------------------------------------------------------
+    // Website / customer group filters
+    // -------------------------------------------------------------------------
+
+    /**
+     * @param int $websiteId  0 = all websites
+     * @return $this
+     */
+    public function setWebsiteId($websiteId)
+    {
+        $this->_websiteId = (int) $websiteId;
+        return $this;
+    }
+
+    /** @return int  selected website ID, 0 = all (unknown IDs resolve to 0) */
+    public function getWebsiteId()
+    {
+        if ($this->_websiteId === null) {
+            $this->_websiteId = (int) $this->getRequest()->getParam('website_id', 0);
+        }
+        if ($this->_websiteId && !array_key_exists($this->_websiteId, $this->getWebsites())) {
+            $this->_websiteId = 0;
+        }
+        return $this->_websiteId;
+    }
+
+    /** @return array  [website_id => ['name' => ..., 'currency' => ...]] */
+    public function getWebsites()
+    {
+        $websites = [];
+        foreach (Mage::app()->getWebsites() as $website) {
+            $websites[(int) $website->getId()] = [
+                'name'     => $website->getName(),
+                'currency' => (string) $website->getBaseCurrencyCode(),
+            ];
+        }
+        return $websites;
+    }
+
+    /**
+     * @param int|string|null $groupId  '' / null = all groups (0 is NOT LOGGED IN)
+     * @return $this
+     */
+    public function setCustomerGroupId($groupId)
+    {
+        $this->_customerGroupId = ($groupId === null || $groupId === '') ? null : (int) $groupId;
+        return $this;
+    }
+
+    /** @return int|null  selected customer group ID, null = all (unknown IDs resolve to null) */
+    public function getCustomerGroupId()
+    {
+        if ($this->_customerGroupId === false) {
+            $this->setCustomerGroupId($this->getRequest()->getParam('customer_group_id', ''));
+        }
+        if ($this->_customerGroupId !== null
+            && !array_key_exists($this->_customerGroupId, $this->getCustomerGroups())
+        ) {
+            $this->_customerGroupId = null;
+        }
+        return $this->_customerGroupId;
+    }
+
+    /** @return array  [customer_group_id => code] */
+    public function getCustomerGroups()
+    {
+        if ($this->getData('customer_groups') === null) {
+            $groups = [];
+            $collection = Mage::getModel('customer/group')->getCollection()
+                ->setOrder('customer_group_code', 'ASC');
+            foreach ($collection as $group) {
+                $groups[(int) $group->getId()] = $group->getCustomerGroupCode();
+            }
+            $this->setData('customer_groups', $groups);
+        }
+        return $this->getData('customer_groups');
+    }
+
+    /**
+     * One-line description of which orders the report shows, built from the
+     * settings (payment methods left out, open statuses).
+     *
+     * @return string  plain text (escape before output)
+     */
+    public function getReportDescription()
+    {
+        $methods = [];
+        foreach ($this->getExcludedMethods() as $code) {
+            $title = trim((string) Mage::getStoreConfig('payment/' . $code . '/title'));
+            $methods[] = $title !== '' ? $title : $code;
+        }
+        $labels   = Mage::getSingleton('sales/order_config')->getStatuses();
+        $statuses = [];
+        foreach ($this->getOpenStatuses() as $code) {
+            $statuses[] = isset($labels[$code]) ? $labels[$code] : $code;
+        }
+        return $this->__(
+            'Orders not paid at checkout (%s left out) that had an open status on the as-of date (%s), less credit memos up to that date. Fully credited orders are hidden.',
+            implode(', ', $methods),
+            implode(', ', $statuses)
+        );
     }
 
     public function getDefaultSnapshotDate()
@@ -221,11 +342,36 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
          *   sales_flat_order_status_history finds the most recent status record
          *   with created_at <= snapshot_date, so backdated snapshots correctly
          *   reflect the order's status as it was on that date — not today.
-         * • Subquery sums credit memos per order to detect partial payments.
+         * • Subquery sums credit memos per order (created on or before the
+         *   snapshot date) to compute the outstanding balance.
          */
         $excludedMethods = implode(', ', array_map([$read, 'quote'], $this->getExcludedMethods()));
         $openStatuses    = implode(', ', array_map([$read, 'quote'], $this->getOpenStatuses()));
         $currencyQuoted  = $read->quote($this->getCurrencyCode());
+
+        // Optional website filter: orders placed in that website's store views
+        // (store IDs int-cast before embedding).
+        $websiteFilterSql = '';
+        $websiteId        = $this->getWebsiteId();
+        if ($websiteId) {
+            $storeIds = array_map('intval', Mage::app()->getWebsite($websiteId)->getStoreIds());
+            $websiteFilterSql = $storeIds
+                ? 'AND so.store_id IN (' . implode(',', $storeIds) . ')'
+                : 'AND 1 = 0';
+        }
+
+        // Optional customer group filter (int-cast before embedding).
+        $groupFilterSql  = '';
+        $customerGroupId = $this->getCustomerGroupId();
+        if ($customerGroupId !== null) {
+            $groupFilterSql = 'AND so.customer_group_id = ' . (int) $customerGroupId;
+        }
+
+        // store_id → website name, for the per-order Website column.
+        $storeWebsiteNames = [];
+        foreach (Mage::app()->getStores() as $store) {
+            $storeWebsiteNames[(int) $store->getId()] = $store->getWebsite()->getName();
+        }
         $sql = "
             SELECT
                 CASE
@@ -237,6 +383,7 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
                          )
                 END                           AS customer_name,
                 so.increment_id               AS order_number,
+                so.store_id                   AS store_id,
                 DATE(so.created_at)           AS order_date,
                 so.base_grand_total           AS order_total,
                 DATEDIFF({$snapshotQuoted}, DATE(so.created_at))
@@ -252,6 +399,7 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
                     SELECT SUM(scm.grand_total)
                     FROM   {$cmTable} scm
                     WHERE  scm.order_id = so.entity_id
+                      AND  DATE(scm.created_at) <= {$snapshotQuoted}
                 ), 0)                         AS total_credited
             FROM  {$orderTable} so
             INNER JOIN {$orderAddrTable} soa
@@ -262,6 +410,8 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
             WHERE  sop.method NOT IN ({$excludedMethods})
               AND  so.base_currency_code = {$currencyQuoted}
               AND  DATE(so.created_at) <= {$snapshotQuoted}
+              {$websiteFilterSql}
+              {$groupFilterSql}
               AND  (
                        SELECT sosh.status
                        FROM   {$statusHistTable} sosh
@@ -294,6 +444,10 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
             }
 
             $paymentStatus = ($totalCredited > 0) ? 'Partial' : 'Unpaid';
+            // Outstanding balance — this (not the order total) feeds all totals.
+            $balance       = round($invoiceTotal - $totalCredited, 4);
+            $storeId       = (int) $row['store_id'];
+            $websiteName   = isset($storeWebsiteNames[$storeId]) ? $storeWebsiteNames[$storeId] : '';
 
             if (!isset($customers[$customerName])) {
                 $customers[$customerName] = array(
@@ -308,18 +462,23 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
             $customers[$customerName]['invoices'][] = array(
                 'order_number'    => $row['order_number'],
                 'order_date'      => $row['order_date'],
+                'website'         => $websiteName,
                 'order_total'     => $this->_formatCurrency($invoiceTotal),
                 'order_total_raw' => $invoiceTotal,
+                'credited'        => $this->_formatCurrency($totalCredited),
+                'credited_raw'    => $totalCredited,
+                'balance'         => $this->_formatCurrency($balance),
+                'balance_raw'     => $balance,
                 'days_outstanding'  => (int)$row['days_outstanding'],
                 'aging_bucket'      => $bucket,
                 'payment_status'    => $paymentStatus,
             );
 
             $customers[$customerName]['order_count']             += 1;
-            $customers[$customerName]['bucket_totals'][$bucket]  += $invoiceTotal;
-            $customers[$customerName]['total_raw']                += $invoiceTotal;
-            $grandTotals[$bucket]                                 += $invoiceTotal;
-            $grandTotal                                           += $invoiceTotal;
+            $customers[$customerName]['bucket_totals'][$bucket]  += $balance;
+            $customers[$customerName]['total_raw']                += $balance;
+            $grandTotals[$bucket]                                 += $balance;
+            $grandTotal                                           += $balance;
         }
 
         // ─── Sort customers by total AR descending ────────────────────────────
@@ -354,6 +513,9 @@ class YSRTech_AgingReport_Block_Adminhtml_Report extends Mage_Adminhtml_Block_Te
 
         return array(
             'snapshot_date'   => $snapshotDate,
+            'website_id'      => $websiteId,
+            'customer_group_id' => $customerGroupId,
+            'currency'        => $this->getCurrencyCode(),
             'buckets'         => $buckets,
             'customers'       => $formattedCustomers,
             'grand_totals'    => $fmtGrandTotals,

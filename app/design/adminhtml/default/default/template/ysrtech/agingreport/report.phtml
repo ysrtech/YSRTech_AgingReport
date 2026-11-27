@@ -18,6 +18,7 @@ $colCount  = 3 + count($buckets);
 <div class="content-header">
     <h3 class="icon-head head-report"><?php echo $this->__('A/R Aging Report') ?></h3>
 </div>
+<p class="ar-report-desc"><?php echo $this->escapeHtml($this->getReportDescription()) ?></p>
 
 <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Report Options  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div class="entry-edit">
@@ -47,6 +48,24 @@ $colCount  = 3 + count($buckets);
                                  class="v-middle"
                                  style="cursor: pointer; margin-left: 3px;" />
                         </div>
+                    </td>
+                    <td class="label"><label for="website_id"><?php echo $this->__('Website') ?></label></td>
+                    <td class="value" style="padding-right: 15px;">
+                        <select id="website_id" class="select" onchange="arSyncCurrency()">
+                            <option value="0"><?php echo $this->__('All Websites') ?></option>
+                            <?php foreach ($this->getWebsites() as $websiteId => $website): ?>
+                                <option value="<?php echo (int) $websiteId ?>" data-currency="<?php echo $this->escapeHtml($website['currency']) ?>"<?php if ((int) $websiteId === $this->getWebsiteId()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($website['name']) ?></option>
+                            <?php endforeach ?>
+                        </select>
+                    </td>
+                    <td class="label"><label for="customer_group_id"><?php echo $this->__('Customer Group') ?></label></td>
+                    <td class="value" style="padding-right: 15px;">
+                        <select id="customer_group_id" class="select">
+                            <option value=""><?php echo $this->__('All Customer Groups') ?></option>
+                            <?php foreach ($this->getCustomerGroups() as $groupId => $groupName): ?>
+                                <option value="<?php echo (int) $groupId ?>"<?php if ((int) $groupId === $this->getCustomerGroupId()): ?> selected="selected"<?php endif ?>><?php echo $this->escapeHtml($groupName) ?></option>
+                            <?php endforeach ?>
+                        </select>
                     </td>
                     <?php if (count($this->getCurrencyCodes()) > 1): ?>
                     <td class="label"><label for="aging_currency"><?php echo $this->__('Currency') ?></label></td>
@@ -130,10 +149,13 @@ $colCount  = 3 + count($buckets);
                                         <tr class="ar-detail-head">
                                             <th><?php echo $this->__('Order #') ?></th>
                                             <th><?php echo $this->__('Order Date') ?></th>
+                                            <th><?php echo $this->__('Website') ?></th>
                                             <th class="a-right"><?php echo $this->__('Days Outstanding') ?></th>
                                             <th class="a-right"><?php echo $this->__('Aging Period') ?></th>
                                             <th class="a-right"><?php echo $this->__('Status') ?></th>
-                                            <th class="a-right"><?php echo $this->__('Amount') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Order Total') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Credited') ?></th>
+                                            <th class="a-right"><?php echo $this->__('Balance Due') ?></th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -141,6 +163,7 @@ $colCount  = 3 + count($buckets);
                                             <tr>
                                                 <td><?php echo $this->escapeHtml($invoice['order_number']) ?></td>
                                                 <td style="white-space:nowrap;"><?php echo $this->escapeHtml($invoice['order_date']) ?></td>
+                                                <td><?php echo $this->escapeHtml($invoice['website']) ?></td>
                                                 <td class="a-right"><?php echo (int)$invoice['days_outstanding'] ?></td>
                                                 <td class="a-right"><?php echo $this->escapeHtml($invoice['aging_bucket']) ?></td>
                                                 <td class="a-right">
@@ -151,6 +174,14 @@ $colCount  = 3 + count($buckets);
                                                     <?php endif; ?>
                                                 </td>
                                                 <td class="a-right"><?php echo $invoice['order_total'] ?></td>
+                                                <td class="a-right">
+                                                    <?php if ($invoice['credited_raw'] > 0): ?>
+                                                        <?php echo $invoice['credited'] ?>
+                                                    <?php else: ?>
+                                                        <span class="ar-zero">$0.00</span>
+                                                    <?php endif; ?>
+                                                </td>
+                                                <td class="a-right ar-total"><?php echo $invoice['balance'] ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     </tbody>
@@ -221,6 +252,28 @@ $colCount  = 3 + count($buckets);
         }
     }
 
+    // A chosen website reports in its own base currency: lock the currency
+    // picker to it; "All Websites" unlocks it.
+    function arSyncCurrency() {
+        var siteSel = $('website_id');
+        var curSel  = $('aging_currency');
+        if (!siteSel || !curSel) return;
+        var opt = siteSel.options[siteSel.selectedIndex];
+        var cur = opt.getAttribute('data-currency');
+        if (siteSel.value !== '0' && cur) {
+            curSel.value    = cur;
+            curSel.disabled = true;
+        } else {
+            curSel.disabled = false;
+        }
+    }
+    arSyncCurrency();
+
+    function arSelectedText(id) {
+        var sel = $(id);
+        return sel ? sel.options[sel.selectedIndex].text.strip().escapeHTML() : '';
+    }
+
     // â”€â”€ AJAX refresh â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     function refreshAgingReport() {
         var snapshotDate = $('snapshot_date').value;
@@ -233,13 +286,22 @@ $colCount  = 3 + count($buckets);
 
         new Ajax.Request('<?php echo $this->getRefreshUrl() ?>', {
             method: 'post',
-            parameters: { snapshot_date: snapshotDate, currency: ($('aging_currency') ? $('aging_currency').value : ''), form_key: FORM_KEY },
+            parameters: {
+                snapshot_date: snapshotDate,
+                currency: ($('aging_currency') ? $('aging_currency').value : ''),
+                website_id: $('website_id').value,
+                customer_group_id: $('customer_group_id').value,
+                form_key: FORM_KEY
+            },
             onSuccess: function(transport) {
                 if (transport.responseText.isJSON()) {
                     var data = transport.responseText.evalJSON();
                     arRenderTable(data);
                     $('report-status').update(
                         '<?php echo $this->__('Showing data as of') ?> ' + data.snapshot_date
+                        + ' \u2014 ' + arSelectedText('website_id')
+                        + ' \u2014 ' + arSelectedText('customer_group_id')
+                        + (data.currency ? ' \u2014 ' + data.currency.escapeHTML() : '')
                     );
                 } else {
                     alert('<?php echo $this->__('Error loading report data. Please try again.') ?>');
@@ -294,10 +356,13 @@ $colCount  = 3 + count($buckets);
                 html += '<thead><tr class="ar-detail-head">';
                 html += '<th><?php echo $this->__('Order #') ?></th>'
                       + '<th><?php echo $this->__('Order Date') ?></th>'
+                      + '<th><?php echo $this->__('Website') ?></th>'
                       + '<th class="a-right"><?php echo $this->__('Days Outstanding') ?></th>'
                       + '<th class="a-right"><?php echo $this->__('Aging Period') ?></th>'
                       + '<th class="a-right"><?php echo $this->__('Status') ?></th>'
-                      + '<th class="a-right"><?php echo $this->__('Amount') ?></th>';
+                      + '<th class="a-right"><?php echo $this->__('Order Total') ?></th>'
+                      + '<th class="a-right"><?php echo $this->__('Credited') ?></th>'
+                      + '<th class="a-right"><?php echo $this->__('Balance Due') ?></th>';
                 html += '</tr></thead><tbody>';
 
                 (customer.invoices || []).forEach(function(inv) {
@@ -307,10 +372,13 @@ $colCount  = 3 + count($buckets);
                     html += '<tr>'
                           + '<td>' + inv.order_number.escapeHTML() + '</td>'
                           + '<td style="white-space:nowrap;">' + inv.order_date.escapeHTML() + '</td>'
+                          + '<td>' + (inv.website || '').escapeHTML() + '</td>'
                           + '<td class="a-right">' + inv.days_outstanding + '</td>'
                           + '<td class="a-right">' + inv.aging_bucket.escapeHTML() + '</td>'
                           + '<td class="a-right">' + statusHtml + '</td>'
                           + '<td class="a-right">' + inv.order_total + '</td>'
+                          + '<td class="a-right">' + (inv.credited_raw > 0 ? inv.credited : '<span class="ar-zero">$0.00</span>') + '</td>'
+                          + '<td class="a-right ar-total">' + inv.balance + '</td>'
                           + '</tr>';
                 });
 
@@ -343,6 +411,8 @@ $colCount  = 3 + count($buckets);
 
 <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•  Styles  â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <style type="text/css">
+    .ar-report-desc          { margin: -10px 0 15px; color: #666; font-style: italic; }
+
     /* â”€â”€ Table layout â”€â”€ */
     .ar-aging-table          { width: 100%; border-collapse: collapse; }
     .ar-col-customer         { min-width: 200px; }

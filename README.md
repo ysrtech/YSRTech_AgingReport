@@ -6,6 +6,8 @@ A custom Accounts Receivable aging report module for OpenMage/Magento 1 with ful
 
 Displays all open (unpaid/partial) orders bucketed into standard A/R aging periods as of any chosen "as-of" date. Only offline/net-terms orders are included: orders paid at checkout (card, PayPal) are left out (System > Configuration > Sales > A/R Aging Report: payment methods to leave out and the order statuses that count as open). Amounts are never added across base currencies: with websites in several currencies, pick the currency on the report.
 
+**Filters:** As of Date, **Website** (orders placed in that website's store views; the currency follows the website's base currency), **Customer Group** (the group recorded on the order) and Currency (when "All Websites"). A one-line description under the page title says which orders are shown, built from the settings.
+
 The report is **order-based**, not invoice-based, so orders that were never formally invoiced in Magento are still captured.
 
 | Aging Period | Description           |
@@ -18,7 +20,7 @@ The report is **order-based**, not invoice-based, so orders that were never form
 
 For each customer you see:
 - A **summary row** (click to expand) showing Total AR, order count, and aging period sub-totals — sorted by Total AR descending
-- **Order detail rows** with: Order #, Order Date, Days Outstanding, Aging Period, Payment Status (Unpaid / Partial), and Amount
+- **Order detail rows** with: Order #, Order Date, Website, Days Outstanding, Aging Period, Payment Status (Unpaid / Partial), Order Total, Credited and Balance Due
 
 A **Grand Total** row across all aging periods is shown at the bottom of the table.
 
@@ -73,10 +75,10 @@ This means a backdated snapshot (e.g. `2026-01-31`) will correctly show an order
 
 | Status  | Condition                                          |
 |---------|----------------------------------------------------|
-| Unpaid  | No credit memos exist on the order                 |
+| Unpaid  | No credit memos on the order up to the as-of date  |
 | Partial | Credit memo total > 0 but < order `base_grand_total` |
 
-Orders fully covered by credit memos are excluded entirely.
+All totals use the **balance due**: `base_grand_total` minus credit memos. Only credit memos created on or before the as-of date count, so a backdated report shows the balance as it stood then. Orders fully covered by credit memos are excluded entirely.
 
 ## Installation
 
